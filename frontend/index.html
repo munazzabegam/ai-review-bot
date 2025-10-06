@@ -1,77 +1,230 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>AI Product Review Analyzer</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    body { font-family: sans-serif; padding: 30px; }
-    input, textarea { font-size: 16px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Product Review Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header>
+  <div class="header-content">
+    <h1 class="header-title">AI Product Review Dashboard</h1>
+  </div>
+</header>
 
-<h2>AI Product Review Analyzer</h2>
-<input type="text" id="url" placeholder="Paste Flipkart product URL" style="width:60%; padding:8px;">
-<button onclick="analyze()">Analyze</button>
+<div class="container">
+  <!-- Review Analysis Panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <h3>Analyze Flipkart Product</h3>
+    </div>
+    
+    <div class="input-group">
+      <input type="text" id="url" placeholder="Paste Flipkart product URL here...">
+      <button onclick="analyze(event)">Analyze</button>
+    </div>
+    
+    <div id="summary-container" style="display: none;">
+      <div class="summary-container">
+        <div class="summary-text" id="summary"></div>
+      </div>
+    </div>
+    
+    <div class="chart-container">
+      <div class="chart-empty" id="chart-empty">
+        <div class="chart-empty-icon"><i class="bi bi-graph-up" aria-hidden="true"></i></div>
+        <div>Enter a product URL to see sentiment analysis</div>
+      </div>
+      <canvas id="chart" style="display: none;"></canvas>
+    </div>
+  </div>
 
-<h3 id="summary"></h3>
-<canvas id="chart" width="400" height="200"></canvas>
+  <!-- AI Chat Assistant Panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <h3>AI Chat Assistant</h3>
+    </div>
+    
+    <div id="chat_assistant">
+      <div class="chat-empty">
+        <div class="chat-empty-icon"><i class="bi bi-robot" aria-hidden="true"></i></div>
+        <div>
+          <strong>Hi! I'm your AI assistant</strong><br>
+          Ask me anything about product reviews
+        </div>
+      </div>
+    </div>
+    
+    <div class="input-group">
+      <input type="text" id="chat_input" placeholder="Ask questions about reviews...">
+      <button id="chat_btn">Send</button>
+    </div>
+  </div>
+</div>
 
-<hr style="margin:30px 0;">
-
-<div id="chat-assistant"></div>
-
-<script src="widget.js"></script>
-<script src="chat.js"></script>
 <script>
-  ChatAssistant.init({
-    container: "chat-assistant",
-    apiUrl: "http://127.0.0.1:5000/chat"
-  });
-</script>
+const chatContainer = document.getElementById("chat_assistant");
+const chatInput = document.getElementById("chat_input");
+const chatBtn = document.getElementById("chat_btn");
+let isFirstMessage = true;
 
-<script>
-let windowChart = null;
-
-async function analyze() {
-  const url = document.getElementById("url").value;
-  const summaryDiv = document.getElementById("summary");
-  const ctx = document.getElementById("chart");
-  const chatLog = document.getElementById("chat_log");
-
-  // Clear previous results
-  summaryDiv.innerText = "";
-  if (chatLog) chatLog.innerHTML = "";
-  if (windowChart) windowChart.destroy();
-
+chatBtn.onclick = async () => {
+  const question = chatInput.value.trim();
+  if(!question) return;
+  
+  if(isFirstMessage) {
+    chatContainer.innerHTML = '';
+    isFirstMessage = false;
+  }
+  
+  chatContainer.innerHTML += `<div class="chat-message chat-user"><div class="chat-bubble">${escapeHtml(question)}</div></div>`;
+  chatInput.value = "";
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+  
+  chatBtn.disabled = true;
+  chatInput.disabled = true;
+  
+  chatContainer.innerHTML += `<div class="chat-message chat-bot"><div class="chat-bubble"><div class="loading"><span></span><span></span><span></span></div></div></div>`;
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+  
   try {
-    const res = await fetch("http://127.0.0.1:5000/analyze_url", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ url })
+    const res = await fetch("http://127.0.0.1:5000/chat", {
+      method:"POST", 
+      headers:{"Content-Type":"application/json"}, 
+      body: JSON.stringify({question})
     });
     const data = await res.json();
-    if (data.error) { alert(data.error); return; }
+    
+    const messages = chatContainer.querySelectorAll('.chat-message');
+    const lastMessage = messages[messages.length - 1];
+    lastMessage.remove();
+    
+    if(data.error){
+      chatContainer.innerHTML += `<div class="chat-message chat-bot"><div class="chat-bubble error">${escapeHtml(data.error)}</div></div>`;
+    } else {
+      chatContainer.innerHTML += `<div class="chat-message chat-bot"><div class="chat-bubble">${escapeHtml(data.answer)}</div></div>`;
+    }
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+  } catch(err) {
+    const messages = chatContainer.querySelectorAll('.chat-message');
+    const lastMessage = messages[messages.length - 1];
+    lastMessage.remove();
+    
+    chatContainer.innerHTML += `<div class="chat-message chat-bot"><div class="chat-bubble error">Error connecting to AI API. Please check if the server is running.</div></div>`;
+  } finally {
+    chatBtn.disabled = false;
+    chatInput.disabled = false;
+    chatInput.focus();
+  }
+};
 
-    summaryDiv.innerText = `Total Reviews: ${data.total_reviews}, Avg Sentiment: ${data.average_polarity.toFixed(2)}`;
+chatInput.addEventListener("keypress", (e)=>{
+  if(e.key==="Enter" && !chatBtn.disabled) chatBtn.click();
+});
 
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+let windowChart = null;
+
+async function analyze(event) {
+  const url = document.getElementById("url").value.trim();
+  if(!url) {
+    alert("Please enter a product URL");
+    return;
+  }
+  
+  const summaryDiv = document.getElementById("summary");
+  const summaryContainer = document.getElementById("summary-container");
+  const ctx = document.getElementById("chart");
+  const chartEmpty = document.getElementById("chart-empty");
+  const analyzeBtn = event.target;
+  
+  summaryDiv.innerHTML = "";
+  summaryContainer.style.display = "none";
+  if(windowChart) {
+    windowChart.destroy();
+    windowChart = null;
+  }
+  ctx.style.display = "none";
+  chartEmpty.style.display = "flex";
+  chartEmpty.innerHTML = '<div class="loading"><span></span><span></span><span></span></div><div>Analyzing product reviews...</div>';
+  
+  analyzeBtn.disabled = true;
+  
+  try {
+    const res = await fetch("http://127.0.0.1:5000/analyze_url", {
+      method:"POST", 
+      headers:{"Content-Type":"application/json"}, 
+      body: JSON.stringify({url})
+    });
+    const data = await res.json();
+    
+    if(data.error){ 
+      alert(data.error);
+      chartEmpty.innerHTML = '<div class="chart-empty-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><div>Failed to analyze product</div>';
+      return; 
+    }
+    
+    summaryDiv.innerHTML = `
+      <div class="summary-item">
+        <span class="summary-label">Total Reviews:</span>
+        <span class="summary-value">${data.total_reviews}</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">Avg Sentiment:</span>
+        <span class="summary-value">${data.average_polarity.toFixed(2)}</span>
+      </div>
+    `;
+    summaryContainer.style.display = "block";
+    
+    chartEmpty.style.display = "none";
+    ctx.style.display = "block";
+    
     const chartCtx = ctx.getContext("2d");
-    windowChart = new Chart(chartCtx, {
-      type: 'pie',
-      data: {
-        labels: ['Positive', 'Neutral', 'Negative'],
-        datasets: [{
-          data: [data.summary.positive, data.summary.neutral, data.summary.negative],
-          backgroundColor: ['#4caf50', '#ffeb3b', '#f44336']
+    windowChart = new Chart(chartCtx,{
+      type:'doughnut',
+      data:{
+        labels:['Positive','Neutral','Negative'],
+        datasets:[{
+          data:[data.summary.positive, data.summary.neutral, data.summary.negative],
+          backgroundColor:['#22c55e','#94a3b8','#ef4444'],
+          borderWidth: 0,
+          spacing: 2
         }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              padding: 20,
+              font: {
+                size: 13,
+                family: 'Inter'
+              }
+            }
+          }
+        }
       }
     });
-  } catch (err) {
-    alert("Error analyzing the product URL."); console.error(err);
+  } catch(err){
+    alert("Error analyzing the product URL. Please check if the server is running.");
+    console.error(err);
+    chartEmpty.innerHTML = '<div class="chart-empty-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><div>Connection error</div>';
+  } finally {
+    analyzeBtn.disabled = false;
   }
 }
 </script>
-
 </body>
 </html>
