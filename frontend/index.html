@@ -1,50 +1,77 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>AI Review Analyzer</title>
+  <meta charset="UTF-8">
+  <title>AI Product Review Analyzer</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: sans-serif; padding: 30px; }
+    input, textarea { font-size: 16px; }
+  </style>
 </head>
-<body style="font-family:sans-serif; padding:30px;">
-  <h2>AI Product Review Analyzer</h2>
-  <input type="text" id="url" placeholder="Paste Flipkart product URL" style="width:60%;padding:8px;">
-  <button onclick="analyze()">Analyze</button>
-  
-  <h3 id="summary"></h3>
-  <canvas id="chart" width="400" height="200"></canvas>
+<body>
 
-  <script>
-    async function analyze() {
-      const url = document.getElementById("url").value;
-      const res = await fetch("http://127.0.0.1:5000/analyze_url", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ url })
-      });
-      const data = await res.json();
-      if (data.error) {
-        alert(data.error);
-        return;
+<h2>AI Product Review Analyzer</h2>
+<input type="text" id="url" placeholder="Paste Flipkart product URL" style="width:60%; padding:8px;">
+<button onclick="analyze()">Analyze</button>
+
+<h3 id="summary"></h3>
+<canvas id="chart" width="400" height="200"></canvas>
+
+<hr style="margin:30px 0;">
+
+<div id="chat-assistant"></div>
+
+<script src="widget.js"></script>
+<script src="chat.js"></script>
+<script>
+  ChatAssistant.init({
+    container: "chat-assistant",
+    apiUrl: "http://127.0.0.1:5000/chat"
+  });
+</script>
+
+<script>
+let windowChart = null;
+
+async function analyze() {
+  const url = document.getElementById("url").value;
+  const summaryDiv = document.getElementById("summary");
+  const ctx = document.getElementById("chart");
+  const chatLog = document.getElementById("chat_log");
+
+  // Clear previous results
+  summaryDiv.innerText = "";
+  if (chatLog) chatLog.innerHTML = "";
+  if (windowChart) windowChart.destroy();
+
+  try {
+    const res = await fetch("http://127.0.0.1:5000/analyze_url", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (data.error) { alert(data.error); return; }
+
+    summaryDiv.innerText = `Total Reviews: ${data.total_reviews}, Avg Sentiment: ${data.average_polarity.toFixed(2)}`;
+
+    const chartCtx = ctx.getContext("2d");
+    windowChart = new Chart(chartCtx, {
+      type: 'pie',
+      data: {
+        labels: ['Positive', 'Neutral', 'Negative'],
+        datasets: [{
+          data: [data.summary.positive, data.summary.neutral, data.summary.negative],
+          backgroundColor: ['#4caf50', '#ffeb3b', '#f44336']
+        }]
       }
+    });
+  } catch (err) {
+    alert("Error analyzing the product URL."); console.error(err);
+  }
+}
+</script>
 
-      document.getElementById("summary").innerText = 
-        `Total Reviews: ${data.total_reviews}, Avg Sentiment: ${data.average_polarity.toFixed(2)}`;
-
-      const ctx = document.getElementById("chart");
-      new Chart(ctx, {
-        type: 'pie',
-        data: {
-          labels: ['Positive', 'Neutral', 'Negative'],
-          datasets: [{
-            data: [
-              data.summary.positive,
-              data.summary.neutral,
-              data.summary.negative
-            ],
-          }]
-        }
-      });
-    }
-  </script>
 </body>
 </html>
